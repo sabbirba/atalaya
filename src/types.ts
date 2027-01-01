@@ -4,6 +4,17 @@ export type Env = {
   DB: D1Database;
   WATCH: DurableObjectNamespace<Watch>;
   ASSETS: Fetcher;
+  EMAIL: { send(message: Mail): Promise<unknown> };
+  ALERT_TO: string;
+  ALERT_FROM: string;
+};
+
+export type Mail = {
+  to: string;
+  from: { name: string; email: string };
+  subject: string;
+  text: string;
+  html: string;
 };
 
 export type StatusApiResponse = {

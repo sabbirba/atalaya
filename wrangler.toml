@@ -27,6 +27,12 @@ class_name = "Watch"
 tag = "v1"
 new_sqlite_classes = ["Watch"]
 
+[[send_email]]
+name = "EMAIL"
+
+[vars]
+ALERT_FROM = "status@sabbirba.com"
+
 [[routes]]
 pattern = "status.preconnect.app"
 custom_domain = true

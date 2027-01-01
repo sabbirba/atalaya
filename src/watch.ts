@@ -1,4 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
+import { announce } from './alert.js';
+import type { Alerted, Watched } from './alert.js';
 import { check } from './check.js';
 import { EVERY_MS, FAILURES_TO_CONFIRM, STALLED_MS } from './constants.js';
 import { deleteOld, emptyBucket, hourRow, minuteRow } from './db.js';
@@ -12,6 +14,7 @@ type Entry = {
   changed: number;
   ms: number;
   failed?: { at: number; error: string };
+  alerted?: Alerted;
   minute: Bucket;
   hour: Bucket;
 };
@@ -164,6 +167,22 @@ export class Watch extends DurableObject<Env> {
 
     state.entries = entries;
     state.checked = now;
+
+    const watched: Watched[] = MONITORS.map(({ name, url }) => ({
+      name,
+      url,
+      status: entries[name].status,
+      changed: entries[name].changed,
+      error: entries[name].failed?.error ?? '',
+      alerted: entries[name].alerted,
+    }));
+    if (await announce(this.env, watched, now)) {
+      for (const item of watched) {
+        entries[item.name].alerted = item.alerted;
+      }
+
+      save = true;
+    }
     if (writes.length > 0) {
       await database.batch(writes);
     }
