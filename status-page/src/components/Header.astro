@@ -1,20 +1,16 @@
 ---
-import type { Incident } from '@worker/types';
 import type { Verdict } from '../lib/status.js';
-import { formatUtcTime } from '../lib/status.js';
+import { formatTime } from '../lib/status.js';
 import UtilityBar from './UtilityBar.astro';
-import IncidentTimeline from './IncidentTimeline.astro';
 
 interface Props {
   title: string;
   lastUpdated: number;
-  banner?: { url?: string; link?: string };
   verdict: Verdict;
   onset?: { label: string; timestamp: number };
-  incidents?: Incident[];
 }
 
-const { title, lastUpdated, banner, verdict, onset, incidents } = Astro.props;
+const { title, lastUpdated, verdict, onset } = Astro.props;
 
 const words = verdict.label.split(' ');
 const accent = words.length > 1 ? words.pop()! : words[0];
@@ -22,7 +18,7 @@ const lead = words.join(' ');
 ---
 
 <header>
-  <UtilityBar title={title} lastUpdated={lastUpdated} banner={banner} />
+  <UtilityBar title={title} lastUpdated={lastUpdated} />
 
   <div class="summary" data-tone={verdict.tone}>
     <h1>
@@ -33,13 +29,11 @@ const lead = words.join(' ');
       <p class="onset">
         {onset.label} since{' '}
         <time datetime={new Date(onset.timestamp * 1000).toISOString()}>
-          {formatUtcTime(onset.timestamp)}
+          {formatTime(onset.timestamp)}
         </time>
       </p>
     ) : null}
   </div>
-
-  <IncidentTimeline incidents={incidents} />
 </header>
 
 <style>
@@ -55,10 +49,6 @@ const lead = words.join(' ');
   .summary[data-tone='partial'],
   .summary[data-tone='major'] {
     --tone: var(--down);
-  }
-
-  .summary[data-tone='maintenance'] {
-    --tone: var(--maint);
   }
 
   .summary[data-tone='unknown'] {

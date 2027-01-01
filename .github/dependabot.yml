@@ -1,11 +1,10 @@
 version: 2
 updates:
-  - package-ecosystem: 'npm'
+  - package-ecosystem: 'bun'
     directory: '/'
     schedule:
       interval: 'weekly'
     groups:
-      # Group all npm dependencies for minor and patch updates
       npm-minor-patch:
         applies-to: version-updates
         patterns:

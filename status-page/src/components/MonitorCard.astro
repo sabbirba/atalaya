@@ -1,7 +1,7 @@
 ---
 import type { ApiMonitorStatus } from '@worker/types';
 import type { TraceStats } from '../lib/status.js';
-import { formatDuration, formatShortDate, formatUtcTime, statusWord } from '../lib/status.js';
+import { formatDuration, formatShortDate, formatTime, statusWord } from '../lib/status.js';
 import { formatUptime, formatUptimeNumber } from '../lib/monitor-card.js';
 import { uptimeWindowLabels } from '../lib/uptime-bars.js';
 import UptimeHistory from './UptimeHistory.astro';
@@ -16,18 +16,8 @@ const { monitor, stats, now } = Astro.props;
 
 const tone = monitor.status;
 const state = statusWord(monitor.status);
-const since =
-  monitor.status === 'down'
-    ? stats.downSince
-    : monitor.status === 'maintenance'
-      ? stats.maintenanceSince
-      : null;
-const capped =
-  monitor.status === 'down'
-    ? stats.downSinceCapped
-    : monitor.status === 'maintenance'
-      ? stats.maintenanceSinceCapped
-      : false;
+const since = monitor.status === 'down' ? stats.downSince : null;
+const capped = monitor.status === 'down' && stats.downSinceCapped;
 const duration = since != null ? formatDuration(Math.max(0, now - since)) : null;
 const durationLabel = duration ? (capped ? '24h+' : duration) : null;
 
@@ -37,7 +27,7 @@ const uptimeShort =
   uptimeLabels.heading === '90-day uptime'
     ? '90d'
     : `since ${formatShortDate(uptimeLabels.start)}`;
-const lastCheck = stats.lastCheckAt ? formatUtcTime(stats.lastCheckAt) : 'Never';
+const lastCheck = stats.lastCheckAt ? formatTime(stats.lastCheckAt) : 'Never';
 
 const formatMs = (value: number | null): string =>
   value == null ? '—' : `${Math.round(value)} ms`;
@@ -48,11 +38,7 @@ if (stats.totalChecks === 0) {
 } else if (monitor.status === 'down' && stats.downSince) {
   note = stats.downSinceCapped
     ? 'No response for more than 24 hours.'
-    : `No response since ${formatUtcTime(stats.downSince)}.`;
-} else if (monitor.status === 'maintenance' && stats.maintenanceSince) {
-  note = stats.maintenanceSinceCapped
-    ? 'Maintenance for more than 24 hours.'
-    : `Maintenance since ${formatUtcTime(stats.maintenanceSince)}.`;
+    : `No response since ${formatTime(stats.downSince)}.`;
 } else if (monitor.status === 'unknown') {
   note = 'No status recorded yet.';
 }
@@ -124,8 +110,7 @@ const chartLabel = `${monitor.name}: ${state}. ${
     min-width: 0;
   }
 
-  .service[data-tone='down'],
-  .service[data-tone='maintenance'] {
+  .service[data-tone='down'] {
     border-top-width: 2px;
   }
 
@@ -133,9 +118,6 @@ const chartLabel = `${monitor.name}: ${state}. ${
     border-top-color: var(--down);
   }
 
-  .service[data-tone='maintenance'] {
-    border-top-color: var(--maint);
-  }
 
   .service-head {
     display: grid;
@@ -162,9 +144,6 @@ const chartLabel = `${monitor.name}: ${state}. ${
     background: var(--down);
   }
 
-  .service[data-tone='maintenance'] .marker {
-    background: var(--maint);
-  }
 
   .service[data-tone='unknown'] .marker {
     background: var(--unknown);
@@ -198,9 +177,6 @@ const chartLabel = `${monitor.name}: ${state}. ${
     color: var(--down);
   }
 
-  .service[data-tone='maintenance'] .state-word {
-    color: var(--maint);
-  }
 
   .service[data-tone='up'] .state-word {
     color: var(--up);

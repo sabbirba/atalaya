@@ -1,30 +1,19 @@
 ---
-import { formatUtcTime } from '../lib/status.js';
+import { formatTime } from '../lib/status.js';
 
 interface Props {
   title: string;
   lastUpdated?: number;
-  banner?: { url?: string; link?: string };
 }
 
-const { title, lastUpdated, banner } = Astro.props;
-const updated = lastUpdated ? formatUtcTime(lastUpdated) : null;
+const { title, lastUpdated } = Astro.props;
+const updated = lastUpdated ? formatTime(lastUpdated) : null;
 const updatedIso = lastUpdated ? new Date(lastUpdated * 1000).toISOString() : null;
 ---
 
 <header class="top">
   <div class="identity">
-    {banner?.url ? (
-      banner.link ? (
-        <a class="banner-link" href={banner.link} aria-label={title}>
-          <img class="banner" src={banner.url} alt={title} />
-        </a>
-      ) : (
-        <img class="banner" src={banner.url} alt={title} />
-      )
-    ) : (
-      <span class="title">{title}</span>
-    )}
+    <span class="title">{title}</span>
   </div>
 
   <div class="tools">
@@ -108,17 +97,7 @@ const updatedIso = lastUpdated ? new Date(lastUpdated * 1000).toISOString() : nu
     white-space: nowrap;
   }
 
-  .banner-link {
-    display: block;
-    line-height: 0;
-  }
 
-  .banner {
-    display: block;
-    max-height: 28px;
-    max-width: min(340px, 45vw);
-    object-fit: contain;
-  }
 
   .tools {
     display: flex;
@@ -184,9 +163,5 @@ const updatedIso = lastUpdated ? new Date(lastUpdated * 1000).toISOString() : nu
       display: none;
     }
 
-    .banner {
-      max-width: 60vw;
-      max-height: 24px;
-    }
   }
 </style>

@@ -45,14 +45,14 @@ if (typeof window !== 'undefined') {
 }
 
 const axisTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
+  timeZone: 'Asia/Dhaka',
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
 });
 
 const axisDate = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
+  timeZone: 'Asia/Dhaka',
   month: 'numeric',
   day: 'numeric',
 });
@@ -87,39 +87,31 @@ function fmtAxisValues(
 const statusLabels: Record<string, string> = {
   up: 'Operational',
   down: 'Down',
-  maintenance: 'Maintenance',
 };
 
-function buildBands(data: ChartData): { down: Band[]; maintenance: Band[] } {
-  const bands: { down: Band[]; maintenance: Band[] } = { down: [], maintenance: [] };
+function buildBands(data: ChartData): Band[] {
+  const bands: Band[] = [];
   const total = data.timestamps.length;
-  if (total === 0) return bands;
-
-  let kind: 'down' | 'maintenance' | null = null;
-  let start = 0;
+  let start: number | null = null;
 
   for (let index = 0; index < total; index++) {
-    const status = data.statuses[index];
-    const next: 'down' | 'maintenance' | null =
-      status === 'down' ? 'down' : status === 'maintenance' ? 'maintenance' : null;
-
-    if (next !== kind) {
-      if (kind) {
-        bands[kind].push([start, data.timestamps[index] ?? data.timestamps[total - 1]]);
-      }
-      kind = next;
+    const down = data.statuses[index] === 'down';
+    if (down && start === null) {
       start = data.timestamps[index];
+    } else if (!down && start !== null) {
+      bands.push([start, data.timestamps[index]]);
+      start = null;
     }
   }
 
-  if (kind) bands[kind].push([start, data.timestamps[total - 1]]);
+  if (start !== null) bands.push([start, data.timestamps[total - 1]]);
   return bands;
 }
 
 function paintBands(
   u: uPlot,
-  bands: { down: Band[]; maintenance: Band[] },
-  colors: { down: string; maintenance: string; downLabel: string; maintenanceLabel: string }
+  bands: Band[],
+  colors: { down: string; downLabel: string }
 ): void {
   if (!u.bbox) return;
   const { ctx } = u;
@@ -129,14 +121,7 @@ function paintBands(
   ctx.save();
   ctx.globalCompositeOperation = 'destination-over';
 
-  for (const [start, end] of bands.maintenance) {
-    const x0 = u.valToPos(start, 'x', true) + 3;
-    const x1 = u.valToPos(end, 'x', true);
-    ctx.fillStyle = colors.maintenance;
-    ctx.fillRect(x0, top, Math.max(1, x1 - x0), height);
-  }
-
-  for (const [start, end] of bands.down) {
+  for (const [start, end] of bands) {
     const x0 = u.valToPos(start, 'x', true) + 3;
     const x1 = u.valToPos(end, 'x', true);
     ctx.fillStyle = colors.down;
@@ -146,7 +131,7 @@ function paintBands(
   ctx.restore();
 
   ctx.save();
-  ctx.font = '500 11px "JetBrains Mono", monospace';
+  ctx.font = '500 11px ui-monospace, monospace';
   ctx.textBaseline = 'top';
 
   const labelBand = (start: number, color: string, prefix: string): void => {
@@ -172,11 +157,7 @@ function paintBands(
     }
   };
 
-  for (const [start] of bands.maintenance) {
-    labelBand(start, colors.maintenanceLabel, 'MAINT');
-  }
-
-  for (const [start] of bands.down) {
+  for (const [start] of bands) {
     labelBand(start, colors.downLabel, 'OUTAGE');
   }
 
@@ -188,7 +169,7 @@ function drawNow(u: uPlot, timestamp: number, color: string): void {
   const x = u.valToPos(timestamp, 'x', true);
   const { ctx } = u;
   ctx.save();
-  ctx.font = '500 11px "JetBrains Mono", monospace';
+  ctx.font = '500 11px ui-monospace, monospace';
   ctx.fillStyle = color;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
@@ -229,12 +210,10 @@ function createChart(container: HTMLElement): void {
 
   const up = getCssVar('--up', '#2f7a5b');
   const down = getCssVar('--down', '#c0392b');
-  const maintenance = getCssVar('--maint', '#a86a12');
   const ink3 = getCssVar('--ink-3', '#5a6b77');
   const grid = getCssVar('--chart-grid', '#c2d2dc');
   const surface = getCssVar('--chart-surface', '#f2f7f9');
   const downBand = getCssVar('--chart-band-down', 'rgba(192, 57, 43, 0.08)');
-  const maintBand = getCssVar('--chart-band-maint', 'rgba(168, 106, 18, 0.09)');
 
   const chart = data;
   const bands = buildBands(chart);
@@ -243,7 +222,7 @@ function createChart(container: HTMLElement): void {
   tip.className = 'chart-tip';
   tip.setAttribute('aria-hidden', 'true');
 
-  const axisFont = '11px "JetBrains Mono", monospace';
+  const axisFont = '11px ui-monospace, monospace';
   const responseAxisGap = 6;
 
   const options: uPlot.Options = {
@@ -311,9 +290,7 @@ function createChart(container: HTMLElement): void {
         (u: uPlot) => {
           paintBands(u, bands, {
             down: downBand,
-            maintenance: maintBand,
             downLabel: down,
-            maintenanceLabel: maintenance,
           });
           drawNow(u, chart.timestamps[chart.timestamps.length - 1], ink3);
         },
@@ -334,14 +311,9 @@ function createChart(container: HTMLElement): void {
 
           const status = chart.statuses[idx] ?? 'down';
           const response = chart.responseTimes[idx];
-          const value =
-            status === 'up'
-              ? `${Math.round(response)} ms`
-              : status === 'maintenance'
-                ? 'Alerts suppressed'
-                : 'No response';
+          const value = status === 'up' ? `${Math.round(response)} ms` : 'No response';
 
-          tip.textContent = `${fmtAxisHourMinute(timestamp)} UTC · ${
+          tip.textContent = `${fmtAxisHourMinute(timestamp)} · ${
             statusLabels[status] ?? 'Down'
           } · ${value}`;
           tip.style.display = 'block';
@@ -420,7 +392,7 @@ function showUptimeTip(figure: HTMLElement, tip: HTMLElement, bar: HTMLElement):
   const dateLabel = Number.isNaN(parsed.getTime())
     ? date
     : parsed.toLocaleDateString('en-GB', {
-        timeZone: 'UTC',
+        timeZone: 'Asia/Dhaka',
         day: 'numeric',
         month: 'short',
         year: 'numeric',

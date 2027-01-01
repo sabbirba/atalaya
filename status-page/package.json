@@ -5,27 +5,15 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "deploy": "echo 'Deploy from root: pnpm run deploy'",
-    "typecheck": "astro check && tsc --noEmit",
-    "check": "astro check && tsc --noEmit && eslint",
-    "test": "vitest run",
-    "lint": "eslint",
-    "lint:fix": "eslint --fix"
+    "build": "astro build"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.12",
     "@astrojs/cloudflare": "^13.7.0",
     "astro": "^6.4.8",
     "cookie": "^1.1.1",
     "uplot": "^1.6.32"
   },
   "devDependencies": {
-    "@typescript-eslint/parser": "^8.77.0",
-    "astro-eslint-parser": "^1.4.0",
-    "eslint": "^10.17.0",
-    "eslint-plugin-astro": "^1.7.0",
     "typescript": "^6.0.3"
   }
 }

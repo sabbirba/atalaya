@@ -4,130 +4,64 @@ import Header from '../components/Header.astro';
 import MonitorCard from '../components/MonitorCard.astro';
 import Footer from '../components/Footer.astro';
 import UtilityBar from '../components/UtilityBar.astro';
-import { getStatusApiData } from '../lib/api.js';
-import { parseConfig } from '../../../src/config/index.js';
-import { interpolateSecrets } from '../../../src/utils/interpolate.js';
-import type { Config } from '../../../src/config/types.js';
+import { getStatusApiData } from '../../../src/status.js';
+import { TITLE } from '../../../src/monitors.js';
 import type { TraceStats, Verdict } from '../lib/status.js';
 import { computeTraceStats, overallVerdict, sortMonitors } from '../lib/status.js';
 import { env } from 'cloudflare:workers';
 
 let data: Awaited<ReturnType<typeof getStatusApiData>> | null = null;
-let error: Error | null = null;
-let banner: { url: string; link?: string } | undefined = undefined;
-let config: Config | null = null;
 
 try {
-  const envAny = env as any;
-  const monitorsConfig = envAny.MONITORS_CONFIG;
-  if (typeof monitorsConfig !== 'string' || !monitorsConfig) {
-    throw new Error('MONITORS_CONFIG environment variable is not set or is not a string');
-  }
-  const configYaml = interpolateSecrets(monitorsConfig, envAny);
-  config = parseConfig(configYaml);
-  data = await getStatusApiData(env.DB, config);
-
-  const bannerUrl = envAny.STATUS_BANNER_URL;
-  const bannerLink = envAny.STATUS_BANNER_LINK;
-  banner = bannerUrl ? { url: bannerUrl, link: bannerLink } : undefined;
-} catch (err) {
-  console.error('Failed to fetch status data:', err);
-  error = err as Error;
+  data = await getStatusApiData(env.DB);
+} catch (error) {
+  console.error('Failed to fetch status data:', error);
 }
 
 const now = data?.lastUpdated ?? Math.floor(Date.now() / 1000);
 const sortedMonitors = data ? sortMonitors(data.monitors) : [];
 
 const statsById: Record<string, TraceStats> = {};
-if (data) {
-  for (const monitor of data.monitors) {
-    statsById[monitor.name] = computeTraceStats(monitor.recentChecks);
-  }
+for (const monitor of sortedMonitors) {
+  statsById[monitor.name] = computeTraceStats(monitor.recentChecks);
 }
 
 const verdict: Verdict = overallVerdict(sortedMonitors);
 
 let onset: { label: string; timestamp: number } | undefined;
-if (data) {
-  const affected = sortedMonitors.filter(
-    monitor => monitor.status === 'down' || monitor.status === 'maintenance'
-  );
-  if (affected.length === 1) {
-    const monitor = affected[0];
-    const stats = statsById[monitor.name];
-    const since = monitor.status === 'down' ? stats?.downSince : stats?.maintenanceSince;
-    if (since) {
-      onset = {
-        label: monitor.status === 'down' ? 'Down' : 'Maintenance',
-        timestamp: since,
-      };
-    }
+const affected = sortedMonitors.filter(monitor => monitor.status === 'down');
+if (affected.length === 1) {
+  const since = statsById[affected[0].name]?.downSince;
+  if (since) {
+    onset = { label: 'Down', timestamp: since };
   }
 }
 
-const title = data?.title ?? config?.settings.title ?? 'Atalaya Uptime Monitor';
-const description = data
-  ? `${verdict.label} — ${verdict.detail}. Live status for ${title}.`
-  : 'Live service status.';
+const description = data ? `${verdict.label} — ${verdict.detail}.` : 'Live service status.';
 ---
 
-<Layout title={title} description={description}>
+<Layout title={TITLE} description={description}>
   <main id="main-content" class="page">
     {
-      error ? (
+      data ? (
         <>
-          <UtilityBar title={title} />
-          <section class="state" role="alert">
-            <h1>Status unavailable</h1>
-            <p>Status data could not be loaded. The monitors may still be running.</p>
-            <button class="retry" type="button" onclick="window.location.reload()">
-              Retry
-            </button>
-          </section>
-          <Footer />
-        </>
-      ) : !data ? (
-        <>
-          <UtilityBar title={title} />
-          <section class="state">
-            <h1>Loading status</h1>
-            <p>Waiting for the first status check.</p>
-          </section>
-          <Footer />
-        </>
-      ) : data.monitors.length === 0 ? (
-        <>
-          <UtilityBar title={title} banner={banner} />
-          <section class="state">
-            <h1>No services configured</h1>
-            <p>The status page has no monitors yet.</p>
-            <p class="state-note">
-              Add monitors to <code>MONITORS_CONFIG</code> to start.
-            </p>
-          </section>
+          <Header title={TITLE} lastUpdated={now} verdict={verdict} onset={onset} />
+
+          <div class="services">
+            {sortedMonitors.map(monitor => (
+              <MonitorCard monitor={monitor} stats={statsById[monitor.name]} now={now} />
+            ))}
+          </div>
+
           <Footer />
         </>
       ) : (
         <>
-          <Header
-            title={data.title}
-            lastUpdated={now}
-            banner={banner}
-            verdict={verdict}
-            onset={onset}
-            incidents={data.incidents}
-          />
-
-          <div class="services">
-            {sortedMonitors.map(monitor => (
-              <MonitorCard
-                monitor={monitor}
-                stats={statsById[monitor.name]}
-                now={now}
-              />
-            ))}
-          </div>
-
+          <UtilityBar title={TITLE} />
+          <section class="state" role="alert">
+            <h1>Status unavailable</h1>
+            <p>Status data could not be loaded. The monitors may still be running.</p>
+          </section>
           <Footer />
         </>
       )
@@ -171,38 +105,9 @@ const description = data
     color: var(--ink-2);
   }
 
-  .state-note {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm) !important;
-    color: var(--ink-3) !important;
-  }
 
-  .state code {
-    font-family: var(--font-mono);
-    color: var(--ink);
-  }
 
-  .retry {
-    margin-top: var(--space-lg);
-    padding: var(--space-xs) var(--space-md);
-    border: 1px solid var(--ink);
-    border-radius: var(--radius-xs);
-    background: transparent;
-    color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
 
-  .retry:hover {
-    background: var(--ink);
-    color: var(--ground);
-  }
 
   @media (max-width: 560px) {
     .page {

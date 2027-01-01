@@ -1,0 +1,35 @@
+name = "atalaya"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+send_metrics = false
+
+[assets]
+directory = "./status-page/dist/client/"
+binding = "ASSETS"
+run_worker_first = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atalaya"
+database_id = "001836d1-8e2b-43af-8627-c11ef8b17245"
+migrations_dir = "./migrations"
+
+[[durable_objects.bindings]]
+name = "WATCH"
+class_name = "Watch"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Watch"]
+
+[[routes]]
+pattern = "status.preconnect.app"
+custom_domain = true
+
+[observability]
+enabled = false

@@ -1,13 +1,12 @@
 import type { ApiDayStatus, ApiMonitorStatus, ApiRecentCheck } from '@worker/types';
 
 export type MonitorStatus = ApiMonitorStatus['status'];
-export type StatusTone = 'ok' | 'partial' | 'major' | 'maintenance' | 'unknown';
+export type StatusTone = 'ok' | 'partial' | 'major' | 'unknown';
 
 export interface StatusCounts {
   total: number;
   up: number;
   down: number;
-  maintenance: number;
   unknown: number;
 }
 
@@ -23,8 +22,6 @@ export interface TraceStats {
   lastCheckAt: number | null;
   downSince: number | null;
   downSinceCapped: boolean;
-  maintenanceSince: number | null;
-  maintenanceSinceCapped: boolean;
   totalChecks: number;
 }
 
@@ -37,9 +34,8 @@ export interface UptimeSummary {
 
 const STATUS_RANK: Record<MonitorStatus, number> = {
   down: 0,
-  maintenance: 1,
-  unknown: 2,
-  up: 3,
+  unknown: 1,
+  up: 2,
 };
 
 export function statusRank(status: MonitorStatus): number {
@@ -59,13 +55,11 @@ export function countStatuses(monitors: Pick<ApiMonitorStatus, 'status'>[]): Sta
     total: monitors.length,
     up: 0,
     down: 0,
-    maintenance: 0,
     unknown: 0,
   };
   for (const monitor of monitors) {
     if (monitor.status === 'up') counts.up++;
     else if (monitor.status === 'down') counts.down++;
-    else if (monitor.status === 'maintenance') counts.maintenance++;
     else counts.unknown++;
   }
   return counts;
@@ -77,8 +71,6 @@ export function statusWord(status: MonitorStatus): string {
       return 'Operational';
     case 'down':
       return 'Down';
-    case 'maintenance':
-      return 'Maintenance';
     default:
       return 'Unknown';
   }
@@ -116,15 +108,6 @@ export function overallVerdict(monitors: Pick<ApiMonitorStatus, 'name' | 'status
       tone: 'partial',
       label: counts.down === 1 ? 'Partial outage' : 'Multiple outages',
       detail: `${counts.down} of ${counts.total} services down · ${nameList(names)}`,
-    };
-  }
-
-  if (counts.maintenance > 0) {
-    const names = monitors.filter(m => m.status === 'maintenance').map(m => m.name);
-    return {
-      tone: 'maintenance',
-      label: 'Scheduled maintenance',
-      detail: `${counts.maintenance} of ${counts.total} services in maintenance · ${nameList(names)}`,
     };
   }
 
@@ -173,7 +156,6 @@ export function computeTraceStats(checks: ApiRecentCheck[]): TraceStats {
   const successful = ordered.filter(check => check.status === 'up' && check.responseTimeMs > 0);
   const responses = successful.map(check => check.responseTimeMs).sort((a, b) => a - b);
   const down = trailingRun(ordered, 'down');
-  const maintenance = trailingRun(ordered, 'maintenance');
   const lastCheck = ordered.at(-1);
 
   return {
@@ -182,8 +164,6 @@ export function computeTraceStats(checks: ApiRecentCheck[]): TraceStats {
     lastCheckAt: lastCheck?.timestamp ?? null,
     downSince: down?.since ?? null,
     downSinceCapped: down?.capped ?? false,
-    maintenanceSince: maintenance?.since ?? null,
-    maintenanceSinceCapped: maintenance?.capped ?? false,
     totalChecks: ordered.length,
   };
 }
@@ -217,11 +197,11 @@ export function formatDuration(seconds: number): string {
   return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
 }
 
-const utcTime = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  hour: '2-digit',
+const clock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Dhaka',
+  hour: 'numeric',
   minute: '2-digit',
-  hour12: false,
+  hour12: true,
 });
 
 const utcShort = new Intl.DateTimeFormat('en-GB', {
@@ -230,8 +210,8 @@ const utcShort = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
 });
 
-export function formatUtcTime(timestamp: number): string {
-  return `${utcTime.format(new Date(timestamp * 1000))} UTC`;
+export function formatTime(timestamp: number): string {
+  return clock.format(new Date(timestamp * 1000));
 }
 
 export function formatShortDate(isoDate: string): string {
