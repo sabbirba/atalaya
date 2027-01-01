@@ -32,19 +32,6 @@ export function hourRow(
     .bind(name, hourStart, bucket.total, bucket.ok, average(bucket));
 }
 
-export function stateRow(
-  database: D1Database,
-  name: string,
-  status: string,
-  changed: number
-): D1PreparedStatement {
-  return database
-    .prepare(
-      'INSERT OR REPLACE INTO monitor_state (monitor_name, current_status, last_status_change) VALUES (?, ?, ?)'
-    )
-    .bind(name, status, changed);
-}
-
 export function deleteOld(database: D1Database, now: number): D1PreparedStatement[] {
   return [
     database

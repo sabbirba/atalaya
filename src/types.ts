@@ -15,6 +15,10 @@ export type StatusApiResponse = {
 export type ApiMonitorStatus = {
   name: string;
   status: 'up' | 'down' | 'unknown';
+  lastChecked: number | undefined;
+  lastResponseMs: number | undefined;
+  changed: number | undefined;
+  lastFailure: { at: number; error: string } | undefined;
   uptimePercent: number | undefined;
   dailyHistory: ApiDayStatus[];
   recentChecks: ApiRecentCheck[];

@@ -4,6 +4,7 @@
 declare namespace Cloudflare {
   type Env = {
     DB: D1Database;
+    WATCH: import('../../src/types.js').Env['WATCH'];
   };
 }
 

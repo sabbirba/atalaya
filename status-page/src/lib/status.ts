@@ -42,12 +42,8 @@ export function statusRank(status: MonitorStatus): number {
   return STATUS_RANK[status] ?? STATUS_RANK.unknown;
 }
 
-export function sortMonitors<T extends Pick<ApiMonitorStatus, 'name' | 'status'>>(
-  monitors: T[]
-): T[] {
-  return [...monitors].sort(
-    (a, b) => statusRank(a.status) - statusRank(b.status) || a.name.localeCompare(b.name)
-  );
+export function sortMonitors<T extends Pick<ApiMonitorStatus, 'status'>>(monitors: T[]): T[] {
+  return [...monitors].sort((a, b) => statusRank(a.status) - statusRank(b.status));
 }
 
 export function countStatuses(monitors: Pick<ApiMonitorStatus, 'status'>[]): StatusCounts {
@@ -201,6 +197,7 @@ const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Dhaka',
   hour: 'numeric',
   minute: '2-digit',
+  second: '2-digit',
   hour12: true,
 });
 

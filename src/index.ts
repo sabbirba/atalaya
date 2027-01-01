@@ -7,6 +7,11 @@ const worker = {
       return asset;
     }
 
+    const cached = request.method === 'GET' ? await caches.default.match(request) : undefined;
+    if (cached) {
+      return cached;
+    }
+
     const page: { default: ExportedHandler<Env> } = await import(
       // @ts-expect-error
       '../status-page/dist/server/index.mjs'
@@ -21,7 +26,8 @@ const worker = {
     }
 
     const fresh = new Response(response.body, response);
-    fresh.headers.set('Cache-Control', 'public, max-age=10');
+    fresh.headers.set('Cache-Control', 'public, max-age=5');
+    ctx.waitUntil(caches.default.put(request, fresh.clone()));
     return fresh;
   },
 

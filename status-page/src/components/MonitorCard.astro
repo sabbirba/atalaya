@@ -82,7 +82,12 @@ const chartLabel = `${monitor.name}: ${state}. ${
     </p>
   </header>
 
-  <p class="service-meta">Last check {lastCheck}</p>
+  <p class="service-meta">
+    Last check {lastCheck}{monitor.lastResponseMs != null ? ` · ${monitor.lastResponseMs} ms` : ''}
+    {monitor.lastFailure && now - monitor.lastFailure.at < 86_400
+      ? ` · last failed ${formatTime(monitor.lastFailure.at)} (${monitor.lastFailure.error})`
+      : ''}
+  </p>
 
   <UptimeHistory days={monitor.dailyHistory} />
 

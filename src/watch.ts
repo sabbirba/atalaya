@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { check } from './check.js';
 import { EVERY_MS, FAILURES_TO_CONFIRM, STALLED_MS } from './constants.js';
-import { deleteOld, emptyBucket, hourRow, minuteRow, stateRow } from './db.js';
+import { deleteOld, emptyBucket, hourRow, minuteRow } from './db.js';
 import type { Bucket } from './db.js';
 import { MONITORS } from './monitors.js';
 import type { Env } from './types.js';
@@ -10,11 +10,28 @@ type Entry = {
   status: 'up' | 'down';
   failures: number;
   changed: number;
+  ms: number;
+  failed?: { at: number; error: string };
   minute: Bucket;
   hour: Bucket;
 };
 
-type State = { minute: number; hour: number; entries: Record<string, Entry> };
+type State = { minute: number; hour: number; checked: number; entries: Record<string, Entry> };
+
+export type Snapshot = {
+  checked: number;
+  monitors: Record<
+    string,
+    {
+      status: 'up' | 'down';
+      changed: number;
+      ms: number;
+      failed?: { at: number; error: string };
+      total: number;
+      ok: number;
+    }
+  >;
+};
 
 export class Watch extends DurableObject<Env> {
   private state?: State;
@@ -24,6 +41,34 @@ export class Watch extends DurableObject<Env> {
     if (next === null || next < Date.now() - STALLED_MS) {
       await this.ctx.storage.setAlarm(Date.now());
     }
+  }
+
+  async snapshot(): Promise<Snapshot> {
+    const state = await this.load();
+    const monitors: Snapshot['monitors'] = {};
+    for (const [name, entry] of Object.entries(state.entries)) {
+      monitors[name] = {
+        status: entry.status,
+        changed: entry.changed,
+        ms: entry.ms ?? 0,
+        failed: entry.failed,
+        total: entry.hour.total,
+        ok: entry.hour.ok,
+      };
+    }
+
+    return { checked: state.checked ?? 0, monitors };
+  }
+
+  private async load(): Promise<State> {
+    const now = Math.floor(Date.now() / 1000);
+    this.state ??= (await this.ctx.storage.get<State>('state')) ?? {
+      minute: Math.floor(now / 60),
+      hour: Math.floor(now / 3600),
+      checked: 0,
+      entries: {},
+    };
+    return this.state;
   }
 
   async alarm(): Promise<void> {
@@ -40,8 +85,7 @@ export class Watch extends DurableObject<Env> {
     const results = await Promise.all(MONITORS.map(check));
     const minute = Math.floor(now / 60);
     const hour = Math.floor(now / 3600);
-    this.state ??= (await this.ctx.storage.get<State>('state')) ?? { minute, hour, entries: {} };
-    const state = this.state;
+    const state = await this.load();
     const database = this.env.DB;
     const writes: D1PreparedStatement[] = [];
     let save = false;
@@ -76,17 +120,26 @@ export class Watch extends DurableObject<Env> {
     for (const result of results) {
       let entry = state.entries[result.name];
       if (!entry) {
-        entry = { status: 'up', failures: 0, changed: now, minute: emptyBucket(), hour: emptyBucket() };
-        writes.push(stateRow(database, result.name, entry.status, now));
+        entry = {
+          status: 'up',
+          failures: 0,
+          changed: now,
+          ms: 0,
+          minute: emptyBucket(),
+          hour: emptyBucket(),
+        };
         save = true;
       }
 
       const before = entry.status;
+      entry.ms = result.ms;
       if (result.up) {
         entry.failures = 0;
         entry.status = 'up';
       } else {
         entry.failures++;
+        entry.failed = { at: now, error: result.error };
+        save = true;
         if (entry.failures >= FAILURES_TO_CONFIRM) {
           entry.status = 'down';
         }
@@ -94,7 +147,6 @@ export class Watch extends DurableObject<Env> {
 
       if (entry.status !== before) {
         entry.changed = now;
-        writes.push(stateRow(database, result.name, entry.status, now));
         save = true;
       }
 
@@ -111,6 +163,7 @@ export class Watch extends DurableObject<Env> {
     }
 
     state.entries = entries;
+    state.checked = now;
     if (writes.length > 0) {
       await database.batch(writes);
     }

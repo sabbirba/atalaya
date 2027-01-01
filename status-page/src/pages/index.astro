@@ -13,7 +13,7 @@ import { env } from 'cloudflare:workers';
 let data: Awaited<ReturnType<typeof getStatusApiData>> | null = null;
 
 try {
-  data = await getStatusApiData(env.DB);
+  data = await getStatusApiData(env);
 } catch (error) {
   console.error('Failed to fetch status data:', error);
 }
@@ -23,7 +23,14 @@ const sortedMonitors = data ? sortMonitors(data.monitors) : [];
 
 const statsById: Record<string, TraceStats> = {};
 for (const monitor of sortedMonitors) {
-  statsById[monitor.name] = computeTraceStats(monitor.recentChecks);
+  const stats = computeTraceStats(monitor.recentChecks);
+  stats.lastCheckAt = monitor.lastChecked ?? stats.lastCheckAt;
+  if (monitor.status === 'down' && monitor.changed) {
+    stats.downSince = monitor.changed;
+    stats.downSinceCapped = false;
+  }
+
+  statsById[monitor.name] = stats;
 }
 
 const verdict: Verdict = overallVerdict(sortedMonitors);
