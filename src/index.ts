@@ -26,7 +26,7 @@ const worker = {
     }
 
     const fresh = new Response(response.body, response);
-    fresh.headers.set('Cache-Control', 'public, max-age=5');
+    fresh.headers.set('Cache-Control', 'public, max-age=2');
     ctx.waitUntil(caches.default.put(request, fresh.clone()));
     return fresh;
   },
